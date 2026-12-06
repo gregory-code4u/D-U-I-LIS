@@ -16,6 +16,11 @@ const STEM_FILES = {
 /* core stems load first; the rest stream in behind */
 const CORE = ['u-piano', 'u-keys', 'u-drums', 'u-bass', 'i-perc', 'i-keys'];
 
+/* light mode (phones): the same features, gentler scheduling — decoding is
+   sequential (no main-thread bursts = no audio crackle), automation events are
+   batched looser; the sound and the behaviour stay identical */
+const LIGHT = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
 /* curated mix trim per layer: how loud each instrument sits in a good mix.
    applied inside voice() so every caller (user, autopilot, song switch)
    gets the balanced level automatically */
@@ -67,9 +72,13 @@ window.Synth = {
       this.master.connect(delay);
       delay.connect(fb).connect(delay);
       delay.connect(mix).connect(this.filter);
-      /* start streaming the core stems, then the rest */
-      CORE.forEach(k => this.load(k));
-      this.queue = Object.keys(STEM_FILES).filter(k => !CORE.includes(k));
+      /* start streaming the stems; on phones everything goes through the
+         sequential pump so decodes never pile up in one burst */
+      if (LIGHT) this.queue = CORE.concat(Object.keys(STEM_FILES).filter(k => !CORE.includes(k)));
+      else {
+        CORE.forEach(k => this.load(k));
+        this.queue = Object.keys(STEM_FILES).filter(k => !CORE.includes(k));
+      }
       this._pump();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -123,13 +132,14 @@ window.Synth = {
   },
 
   /* eased gain ramp (easeInOutQuad) — the “ising” feel: nothing switches abruptly.
-     24 steps keep even the longest adaptive fades perfectly smooth */
+     24 steps keep even the longest adaptive fades perfectly smooth
+     (10 on phones: still silky, twice lighter on the audio thread) */
   ramp(param, to, dur = 2.5) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, from = param.value;
     param.cancelScheduledValues(t);
     param.setValueAtTime(from, t);
-    const N = 24;
+    const N = LIGHT ? 10 : 24;
     for (let i = 1; i <= N; i++) {
       const p = i / N, e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       param.linearRampToValueAtTime(from + (to - from) * e, t + p * dur);
@@ -155,9 +165,12 @@ window.Synth = {
   },
 
   /* the smart-balance ride: a separate slow gain per stem, driven by the live
-     composition analysis (density, vocals up front) — never fights the fades */
+     composition analysis (density, vocals up front) — never fights the fades.
+     skips the ride when the layer is already there (saves automation events) */
   duck(key, d, dur = 1.4) {
-    if (this.ctx && this.stems[key]) this.ramp(this.stems[key].duck.gain, d, dur);
+    if (!this.ctx || !this.stems[key]) return;
+    if (Math.abs(this.stems[key].duck.gain.value - d) < .015) return;
+    this.ramp(this.stems[key].duck.gain, d, dur);
   },
 
   /* restart a whole song from the beginning: every decoded stem of it is rewound

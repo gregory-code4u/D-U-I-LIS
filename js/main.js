@@ -515,7 +515,7 @@ let autoEnabled = true;
 /* ---------- the dot flow: while a segment is held it swells slightly and the
    red dot glides from the centre toward it; on arrival the segment latches ---------- */
 let dotAnim = null, dotXY = [0, 0], lastDotXY = '';
-let vignA = 0, vignT = 0, vignIn = 40, vignXY = [0, 0], vignXYT = [0, 0], vignCol = '#000000', lastVign = '';   // edge vignette closing toward the held segment
+let vignA = 0, vignT = 0, vignIn = 40, vignXY = [0, 0], vignXYT = [0, 0], vignCol = '#000000', lastVign = '', vignWrote = 0;   // edge vignette closing toward the held segment
 function vignTone(hex) {   // visibility scales with the tint's lightness: pale veils need more alpha
   const n = parseInt(hex.slice(1), 16);
   const L = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
@@ -588,9 +588,12 @@ function mixDur(key, entering) {
    continuously reads the live composition and rides a separate slow gain per
    layer: background textures yield as the mix gets dense, the voice always
    sits in front — any combination of layers stays clear and cool */
+/* light mode on phones: identical behaviour, looser scheduling for the heavy
+   background rides so the audio thread and the renderer never starve.
+   (LIGHT is declared globally in synth.js, which loads first) */
 let mixTickAt = 0;
 function smartBalance(now) {
-  if (!Synth.ctx || now - mixTickAt < 800) return;
+  if (!Synth.ctx || now - mixTickAt < (LIGHT ? 1400 : 800)) return;
   mixTickAt = now;
   let act = 0, voxOn = false;
   for (const k of ALL_STEMS) {
@@ -614,7 +617,7 @@ function smartBalance(now) {
 const PUMPROLE = { bass: 1, winds: .7, other: .7, keys: .45, gtr: .45 };
 let pumpAt = 0, pumpBuf = null;
 function pumpTick(now) {
-  if (!Synth.ctx || !Synth.drumAn || now - pumpAt < 45) return;
+  if (!Synth.ctx || !Synth.drumAn || now - pumpAt < (LIGHT ? 110 : 45)) return;
   pumpAt = now;
   for (const song of ['u', 'i']) {
     const an = Synth.drumAn[song];
@@ -938,7 +941,9 @@ function frame(now) {
   thin.forEach(T => {
     T.a += T.base * dt;
     const w = 'rotate(' + T.a.toFixed(2) + ')';
-    if (w !== T.w) { T.w = w; T.g.setAttribute('transform', w); }
+    /* faint drifting labels repaint expensively (text on a path): on phones
+       they update at ~11 fps — the drift is slow, the eye can't tell */
+    if (w !== T.w && (!LIGHT || now - (T.wrote || 0) > 90)) { T.w = w; T.wrote = now; T.g.setAttribute('transform', w); }
   });
   gelTick(now);   // imprint lanes crossfade to the next pattern (staggered)
   autoplay(now);  // the self-playing entity performs the composition
@@ -1071,7 +1076,13 @@ function frame(now) {
   const aH = Math.round(vignA * 255).toString(16).padStart(2, '0');
   const aM = Math.round(vignA * .45 * 255).toString(16).padStart(2, '0');   // mid stop: smoother falloff, no banding
   const vgS = vignA < .004 ? '' : `radial-gradient(circle at ${Math.round(vignXY[0])}px ${Math.round(vignXY[1])}px, ${vignCol}00 ${Math.round(vignIn)}%, ${vignCol}${aM} ${Math.round(vignIn + (100 - vignIn) * .55)}%, ${vignCol}${aH} 100%)`;
-  if (vgS !== lastVign) { lastVign = vgS; vign.style.background = vgS || 'none'; vign.style.opacity = vgS ? 1 : 0; }
+  /* a full-screen gradient repaint is the priciest draw on phones: cap it at
+     ~20 fps (the swell is slow, so it reads identically); the final "off"
+     state always lands immediately so the veil never sticks */
+  if (vgS !== lastVign && (!LIGHT || !vgS || now - vignWrote > 50)) {
+    lastVign = vgS; vignWrote = now;
+    vign.style.background = vgS || 'none'; vign.style.opacity = vgS ? 1 : 0;
+  }
   const dxy = dotXY[0].toFixed(1) + ',' + dotXY[1].toFixed(1);
   if (dxy !== lastDotXY) {
     lastDotXY = dxy;
