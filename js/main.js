@@ -1051,10 +1051,14 @@ function frame(now) {
         B.el.setAttribute('cx', (tx + (ex - tx) * e2).toFixed(1));
         B.el.setAttribute('cy', (ty + (ey - ty) * e2).toFixed(1));
       } else {
-        /* pour: dot → fragment; the fragment latches on arrival */
+        /* pour: dot → fragment; the fragment latches on arrival, the phone
+           gives a tiny haptic tap as each ball is absorbed */
         B.el.setAttribute('cx', (B.from[0] + (tx - B.from[0]) * e2).toFixed(1));
         B.el.setAttribute('cy', (B.from[1] + (ty - B.from[1]) * e2).toFixed(1));
-        if (p >= 1 && !B.done) { B.done = true; latch(B.i, B.ki); }
+        if (p >= 1 && !B.done) {
+          B.done = true; latch(B.i, B.ki);
+          if (navigator.vibrate) navigator.vibrate(9);
+        }
       }
       B.el.style.opacity = p < .85 ? 1 : ((1 - p) / .15).toFixed(2);
       if (p < 1) alive = true;

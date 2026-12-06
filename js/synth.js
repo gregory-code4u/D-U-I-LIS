@@ -1,7 +1,11 @@
 /* ---------- D-U&I-LIS audio engine ----------
-   Stems from kendrick lamar's «u» (275 s) and «i» (233 s): lazily decoded,
-   looped in sync within each song; every active stem is a voice, so the mix
-   is fully polyphonic. All transitions use eased gain ramps. */
+   Stems from kendrick lamar's «u» (275 s) and «i» (233 s), looped in sync within
+   each song; every active stem is a voice, so the mix is fully polyphonic.
+   All transitions use eased gain ramps.
+   Desktop: stems are decoded into buffers — sample-accurate shared loop grid.
+   Phones (LIGHT): the same stems run as streaming media elements — hardware
+   decoding, almost no memory (decoding 17 five-minute stems to PCM would cost
+   over a gigabyte and crackle); a drift guard keeps every song on its grid. */
 const STEM_FILES = {
   'u-bass': 'assets/audio/u-bass.m4a', 'u-vox': 'assets/audio/u-vox.m4a',
   'u-gtr': 'assets/audio/u-gtr.m4a', 'u-other': 'assets/audio/u-other.m4a',
@@ -72,17 +76,66 @@ window.Synth = {
       this.master.connect(delay);
       delay.connect(fb).connect(delay);
       delay.connect(mix).connect(this.filter);
-      /* start streaming the stems; on phones everything goes through the
-         sequential pump so decodes never pile up in one burst */
-      if (LIGHT) this.queue = CORE.concat(Object.keys(STEM_FILES).filter(k => !CORE.includes(k)));
+      /* phones: every stem becomes a streaming element, all created and started
+         inside THIS first gesture — later plays are then allowed, music answers
+         any press, and nothing big ever gets decoded */
+      if (LIGHT) Object.keys(STEM_FILES).forEach(k => this._element(k));
       else {
+        /* start streaming the core stems, then the rest */
         CORE.forEach(k => this.load(k));
         this.queue = Object.keys(STEM_FILES).filter(k => !CORE.includes(k));
+        this._pump();
       }
-      this._pump();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
+  },
+
+  /* the phone path: one <audio> element per stem through the same gain chain.
+     play() runs inside the unlocking gesture (gains are 0, so it is silent);
+     if a browser still refuses, the next tap retries */
+  _element(key) {
+    if (this.stems[key]) return Promise.resolve(this.stems[key]);
+    const el = new Audio(STEM_FILES[key]);
+    el.loop = true;
+    el.preload = 'auto';
+    const node = this.ctx.createMediaElementSource(el);
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    const duck = this.ctx.createGain();
+    duck.gain.value = 1;
+    const pump = this.ctx.createGain();
+    pump.gain.value = 1;
+    node.connect(gain).connect(duck).connect(pump).connect(this.filter);
+    const song = key[0];
+    this.t0 = this.t0 || {};
+    if (this.t0[song] === undefined) this.t0[song] = this.ctx.currentTime;
+    if (key.endsWith('drums')) {
+      const an = this.ctx.createAnalyser();
+      an.fftSize = 256;
+      an.smoothingTimeConstant = .45;
+      gain.connect(an);
+      (this.drumAn = this.drumAn || {})[song] = an;
+    }
+    const s = { gain, duck, pump, el, ready: true };
+    this.stems[key] = s;
+    el.play().catch(() => {
+      addEventListener('pointerdown', () => el.play().catch(() => {}), { once: true });
+    });
+    /* drift guard: media elements can stall or slip; audible layers are pulled
+       back onto their song's grid (only when off by more than a beat of 120 ms) */
+    if (!this._guard) {
+      this._guard = setInterval(() => {
+        if (!this.ctx) return;
+        for (const k in this.stems) {
+          const st = this.stems[k];
+          if (!st.el || !st.el.duration || st.el.paused || st.gain.gain.value < .03) continue;
+          const exp = (this.ctx.currentTime - this.t0[k[0]]) % st.el.duration;
+          if (Math.abs(st.el.currentTime - exp) > .12) st.el.currentTime = exp;
+        }
+      }, 1500);
+    }
+    return Promise.resolve(s);
   },
 
   _pump() {   // decode background stems one at a time
@@ -91,6 +144,7 @@ window.Synth = {
   },
 
   async load(key) {
+    if (LIGHT) return this._element(key);   // phones never decode full stems
     if (this.stems[key]) return this.stems[key];
     if (this.loading[key]) return this.loading[key];
     const ctx = this.ctx;
@@ -173,7 +227,7 @@ window.Synth = {
     this.ramp(this.stems[key].duck.gain, d, dur);
   },
 
-  /* restart a whole song from the beginning: every decoded stem of it is rewound
+  /* restart a whole song from the beginning: every stem of it is rewound
      to 0 on a fresh shared loop grid; stems still streaming in join the new grid */
   restart(song) {
     if (!this.ctx) return;
@@ -184,6 +238,7 @@ window.Synth = {
       if (key[0] !== song) continue;
       const s = this.stems[key];
       if (!s || !s.ready) continue;
+      if (s.el) { s.el.currentTime = 0; continue; }   // streaming element: just rewind
       try { s.src.stop(); } catch (e) {}
       const src = ctx.createBufferSource();
       src.buffer = s.buf;
