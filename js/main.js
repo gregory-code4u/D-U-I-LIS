@@ -839,11 +839,11 @@ function syncLatches() {
 }
 
 /* ---------- input: flip segments (wheel / swipe), zoom (pinch, ctrl+wheel, double tap, +/-) ---------- */
-/* smallest zoom: on the phone the whole circle (rings + labels included) fits
-   the free zone between the text block and the letters row; on the desktop the
-   rim touches / slightly crosses the screen edge (as always) */
+/* smallest zoom: on the phone the circle fills the width of the free zone and
+   its rim slightly crosses the screen edges (the initial frame = the minimum);
+   on the desktop the rim touches / slightly crosses the screen edge (as always) */
 const zMin = () => vw <= 768
-  ? Math.min(vw * .35, zoneH * .48) / (OUTER[2] * vs)   // phone: the whole ring visible, ~70% of the width
+  ? Math.min(vw * .56, zoneH * .52) / (OUTER[2] * vs)   // phone: circle ~112% of the width, sides slightly cropped
   : (Math.min(vw, vh) / 2 * 1.1831) / (OUTER[2] * vs);
 const clampZ = v => clamp(v, zMin(), 3.6);
 let ty = null, userZ = zMin(), z = userZ, pd = 0, lastTap = 0, moved = false;   // every screen opens with the circle touching its edge
