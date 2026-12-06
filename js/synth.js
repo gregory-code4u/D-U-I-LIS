@@ -17,27 +17,37 @@ const STEM_FILES = {
   'i-winds': 'assets/audio/i-winds.m4a', 'i-keys': 'assets/audio/i-keys.m4a',
   'i-perc': 'assets/audio/i-perc.m4a', 'i-drums': 'assets/audio/i-drums.m4a'
 };
-/* core stems load first; the rest stream in behind */
-const CORE = ['u-piano', 'u-keys', 'u-drums', 'u-bass', 'i-perc', 'i-keys'];
-
-/* light mode (phones): the same features, gentler scheduling — decoding is
-   sequential (no main-thread bursts = no audio crackle), automation events are
-   batched looser; the sound and the behaviour stay identical */
+/* light mode (phones): the same features, but stems run as streaming media
+   elements (hardware decode, near-zero memory) and automation is batched
+   looser; the sound and the behaviour stay identical */
 const LIGHT = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 /* curated mix trim per layer: how loud each instrument sits in a good mix.
    applied inside voice() so every caller (user, autopilot, song switch)
    gets the balanced level automatically */
 const TRIM = {
-  drums: 1, bass: .95, perc: .7, keys: .8, piano: .85,
-  gtr: .75, winds: .7, vox: .95, other: .6
+  drums: 1, bass: 1, perc: .8, keys: .88, piano: .9,
+  gtr: .88, winds: .82, vox: 1, other: .75
 };
+
+/* desktop prefetch: all stems download AND decode at page load (decoding runs
+   in an offline context, so it needs no user gesture), so pressing a letter
+   starts the composition immediately — no network, no decode wait */
+const PRE = {};
+if (!LIGHT) {
+  const OffAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const off = new OffAC(2, 44100, 44100);
+  for (const k in STEM_FILES)
+    PRE[k] = fetch(STEM_FILES[k])
+      .then(r => r.arrayBuffer())
+      .then(b => off.decodeAudioData(b))
+      .catch(() => { delete PRE[k]; });
+}
 
 window.Synth = {
   ctx: null, master: null, filter: null, delayMix: null,
-  stems: {},                       // key -> { gain, src, ready }
+  stems: {},                       // key -> { gain, src | el, ready }
   loading: {},
-  queue: [],
 
   audio() {
     if (!this.ctx) {
@@ -80,12 +90,7 @@ window.Synth = {
          inside THIS first gesture — later plays are then allowed, music answers
          any press, and nothing big ever gets decoded */
       if (LIGHT) Object.keys(STEM_FILES).forEach(k => this._element(k));
-      else {
-        /* start streaming the core stems, then the rest */
-        CORE.forEach(k => this.load(k));
-        this.queue = Object.keys(STEM_FILES).filter(k => !CORE.includes(k));
-        this._pump();
-      }
+      else Object.keys(STEM_FILES).forEach(k => this.load(k));   // desktop: files are already prefetched, decodes run in parallel
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
@@ -162,19 +167,14 @@ window.Synth = {
     }
   },
 
-  _pump() {   // decode background stems one at a time
-    if (!this.queue.length) return;
-    this.load(this.queue.shift()).then(() => this._pump());
-  },
-
   async load(key) {
     if (LIGHT) return this._element(key);   // phones never decode full stems
     if (this.stems[key]) return this.stems[key];
     if (this.loading[key]) return this.loading[key];
     const ctx = this.ctx;
-    this.loading[key] = fetch(STEM_FILES[key])
-      .then(r => r.arrayBuffer())
-      .then(b => ctx.decodeAudioData(b))
+    /* PRE holds already-DECODED buffers (offline context); the fallback path
+       fetches and decodes on the fly */
+    this.loading[key] = (PRE[key] || fetch(STEM_FILES[key]).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)))
       .then(buf => {
         const src = ctx.createBufferSource();
         src.buffer = buf;
@@ -239,8 +239,8 @@ window.Synth = {
   accent(param, to, dur) {
     const g = param._ag = (param._ag || 0) + 1;
     const entering = to > 0 && param.value < Math.max(.03, to * .4);
-    if (entering) {   // the entrance speaks a touch louder, then relaxes to its place
-      this.ramp(param, to * 1.12, dur * .4);
+    if (entering) {   // the entrance speaks noticeably louder, then relaxes to its place
+      this.ramp(param, to * 1.18, dur * .4);
       setTimeout(() => { if (param._ag === g) this.ramp(param, to, dur * .85); }, dur * .400 * 1000);
     } else this.ramp(param, to, dur);
   },

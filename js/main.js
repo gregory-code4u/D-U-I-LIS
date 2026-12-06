@@ -230,8 +230,10 @@ function paintReel() {
   }
   fillCells();
 }
-/* a segment swells slightly while being held / while latched */
-const GROWN = [0, 0, 0], GROWT = [0, 0, 0];
+/* a segment swells slightly while being held / while latched; KICK is the
+   visual haptic (iOS Safari has no web vibration): a quick extra swell right
+   as the latch lands, then the segment settles back to its grown state */
+const GROWN = [0, 0, 0], GROWT = [0, 0, 0], KICK = [0, 0, 0];
 function updateCellGeom(k) {
   const c = cells[k];
   if (!c || li < 0 || k >= cellsOf(li)) return;
@@ -551,6 +553,7 @@ function latch(i, k) {
     pc.style.fill = LATCOL[VARS[i][k]][0];
     pc.style.opacity = 1;
     pourCell = k;
+    KICK[k] = performance.now();   // visual haptic: the segment thumps as it latches
     setRink({ mode: 'pour', t0: performance.now(), dur: 640, pc, k, r0, r1, aMid, half: (st - gap) / 2, st });
   }
   if (li === i) fillCells();
@@ -607,10 +610,10 @@ function smartBalance(now) {
   for (const k of ALL_STEMS) {
     const role = k.slice(2);
     let d = 1;
-    if (role === 'other' || role === 'winds') d -= Math.min(.24, over * .04);   // the background yields first
-    else if (role === 'perc' || role === 'gtr') d -= Math.min(.12, over * .025);
-    if (voxOn && (role === 'other' || role === 'winds' || role === 'gtr' || role === 'keys')) d -= .12;   // the voice in front
-    Synth.duck(k, clamp(d, .62, 1));
+    if (role === 'other' || role === 'winds') d -= Math.min(.16, over * .03);   // the background yields first
+    else if (role === 'perc' || role === 'gtr') d -= Math.min(.09, over * .018);
+    if (voxOn && (role === 'other' || role === 'winds' || role === 'gtr' || role === 'keys')) d -= .08;   // the voice in front
+    Synth.duck(k, clamp(d, .7, 1));   // accents always stay audible
   }
 }
 /* ---------- the sidechain pump ----------
@@ -681,7 +684,7 @@ function spawnBalls(v) {
       const c = el('circle', { r: 5.5, class: 'ball' }, partsG);
       c.style.fill = LATCOL[v][0];
       c.style.opacity = 0;
-      balls.push({ el: c, i, ki, from, delay: pos * 520 + b * 150, dur: 1250, done: false });
+      balls.push({ el: c, i, ki, from, delay: pos * 400 + b * 120, dur: 1100, done: false });
     }
   });
 }
@@ -766,6 +769,7 @@ function finishArm(k) {                // the dot arrived: latch / toggle
       pc.style.fill = 'var(--seg)';
       pc.style.opacity = 1;
       pourCell = k;
+      KICK[k] = performance.now();
       setRink({ mode: 'pour', t0: performance.now(), dur: 640, pc, k, r0, r1, aMid, half: (st - gap) / 2, st });
     }
     dotAnim = { mode: 'cancel', k, t0: performance.now(), from: dotXY.slice() };
@@ -1104,7 +1108,12 @@ function frame(now) {
      segment rides slightly outward, latched ones stay swollen */
   const selK = li >= 0 ? mod(Math.round(cp), cellsOf(li)) : -1;
   for (let k = 0; k < 3; k++) {
-    const want = Math.max(GROWT[k], k === selK ? .5 : 0);
+    let want = Math.max(GROWT[k], k === selK ? .5 : 0);
+    if (KICK[k]) {
+      const kp = (now - KICK[k]) / 260;
+      if (kp >= 1) KICK[k] = 0;
+      else want += .7 * (1 - kp) * (1 - kp);   // the impact decays fast and clean
+    }
     if (GROWN[k] !== want) {
       GROWN[k] += (want - GROWN[k]) * Math.min(1, dt * 6.5);
       if (Math.abs(want - GROWN[k]) < .01) GROWN[k] = want;
