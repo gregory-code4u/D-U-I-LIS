@@ -81,6 +81,8 @@ const rad = d => d * Math.PI / 180, pt = (r, d) => [r * Math.cos(rad(d)), r * Ma
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mod = (v, n) => ((v % n) + n) % n;
 const easeIO = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+/* tiny haptic taps on phones (where the system allows web vibration) */
+const vib = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
 const arcBand = (ro, ri, a0, a1) => {
   const [x0, y0] = pt(ro, a0), [x1, y1] = pt(ro, a1), [x2, y2] = pt(ri, a1), [x3, y3] = pt(ri, a0), L = a1 - a0 > 180 ? 1 : 0;
   return `M${x0} ${y0}A${ro} ${ro} 0 ${L} 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 ${L} 0 ${x3} ${y3}Z`;
@@ -493,6 +495,7 @@ function press(d, ev) {
   markInput();
   Synth.audio();                 // the first gesture unlocks the sound and the autopilot
   clearTone();
+  vib(6);                        // a tap as the line opens / closes
   if (d.i === li) {                        // deselect: the imprint returns, segments hide
     li = -1;
     swapMeta();                            // back to the project card
@@ -685,6 +688,7 @@ function spawnBalls(v) {
 function fullMode(v) {
   markInput();
   Synth.audio();
+  vib(15);                           // the whole-song pour begins
   if (fullTone === v) {   // second press: the balls collect the colour like a sponge and fly home
     fullAnim = { t0: performance.now(), dur: 1, v, mode: 'collect' };
     spawnBalls(v);
@@ -742,12 +746,14 @@ function pressCell(k, ev) {
   Synth.audio();
   clearTone();
   cellDown = { k };
+  vib(4);                        // the hold begins
   /* hold arms the latch: the segment swells, the dot starts gliding toward it */
   dotAnim = { mode: latched[li] === k || (li === 9 && fxOn(k)) ? 'back' : 'to', k, t0: performance.now(), from: dotXY.slice() };
   GROWT[k] = 1;
   if (k !== mod(Math.round(cp), cellsOf(li))) { ct = k; lastIn = performance.now(); }
 }
 function finishArm(k) {                // the dot arrived: latch / toggle
+  vib(12);
   if (li === 9) {
     toggleFx(k);
     /* switching an effect ON pours the segment in the theme colour, exactly
@@ -768,6 +774,7 @@ function finishArm(k) {                // the dot arrived: latch / toggle
   latch(li, k);
 }
 function disarm(k) {                   // the dot returned: unlatch
+  vib(8);
   GROWT[k] = 0;
   if (li === 9) { toggleFx(k); return; }
   unlatch(li);
@@ -1057,7 +1064,7 @@ function frame(now) {
         B.el.setAttribute('cy', (B.from[1] + (ty - B.from[1]) * e2).toFixed(1));
         if (p >= 1 && !B.done) {
           B.done = true; latch(B.i, B.ki);
-          if (navigator.vibrate) navigator.vibrate(9);
+          vib(9);
         }
       }
       B.el.style.opacity = p < .85 ? 1 : ((1 - p) / .15).toFixed(2);

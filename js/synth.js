@@ -92,13 +92,16 @@ window.Synth = {
   },
 
   /* the phone path: one <audio> element per stem through the same gain chain.
-     play() runs inside the unlocking gesture (gains are 0, so it is silent);
-     if a browser still refuses, the next tap retries */
+     on the unlocking gesture every element plays for a tick and pauses — this
+     "unlocks" it, so any later play() is allowed, and silent stems stay paused:
+     no noise floor of 17 idle streams (that was the hum), no radio/CPU drain.
+     when a stem's voice opens, it joins its song's grid; when it closes, the
+     element pauses at the end of the fade. */
   _element(key) {
     if (this.stems[key]) return Promise.resolve(this.stems[key]);
     const el = new Audio(STEM_FILES[key]);
     el.loop = true;
-    el.preload = 'auto';
+    el.preload = 'none';
     const node = this.ctx.createMediaElementSource(el);
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
@@ -119,11 +122,15 @@ window.Synth = {
     }
     const s = { gain, duck, pump, el, ready: true };
     this.stems[key] = s;
-    el.play().catch(() => {
-      addEventListener('pointerdown', () => el.play().catch(() => {}), { once: true });
-    });
+    /* unlock trick: start playback in the gesture, then pause once playback
+       has ACTUALLY begun (the 'playing' event) — pausing earlier is ignored
+       by some browsers. never pause a stem the user has already switched on */
+    el.addEventListener('playing', () => {
+      if (s.gain.gain.value < .01) { el.pause(); el.currentTime = 0; }
+    }, { once: true });
+    el.play().catch(() => addEventListener('pointerdown', () => el.play().catch(() => {}), { once: true }));
     /* drift guard: media elements can stall or slip; audible layers are pulled
-       back onto their song's grid (only when off by more than a beat of 120 ms) */
+       back onto their song's grid (only when off by more than 120 ms) */
     if (!this._guard) {
       this._guard = setInterval(() => {
         if (!this.ctx) return;
@@ -136,6 +143,23 @@ window.Synth = {
       }, 1500);
     }
     return Promise.resolve(s);
+  },
+
+  /* a stem's voice opens: on phones the paused element starts exactly on its
+     song's grid; closes: the element pauses once the fade has ended */
+  _gate(key, s, opening, dur) {
+    if (!s.el) return;
+    if (opening) {
+      clearTimeout(s._pt);
+      if (s.el.paused) {
+        if (s.el.duration && this.t0 && this.t0[key[0]] !== undefined)
+          s.el.currentTime = (this.ctx.currentTime - this.t0[key[0]]) % s.el.duration;
+        s.el.play().catch(() => {});
+      }
+    } else {
+      clearTimeout(s._pt);
+      s._pt = setTimeout(() => { if (s.gain.gain.value < .01) s.el.pause(); }, dur * 1000 + 500);
+    }
   },
 
   _pump() {   // decode background stems one at a time
@@ -205,7 +229,10 @@ window.Synth = {
   voice(key, level, dur = 2.5) {
     if (!this.ctx) return;
     const to = level * (TRIM[key.slice(2)] || .8);
-    if (this.stems[key]) this.accent(this.stems[key].gain.gain, to, dur);
+    if (this.stems[key]) {
+      this._gate(key, this.stems[key], to > 0, dur);
+      this.accent(this.stems[key].gain.gain, to, dur);
+    }
     else if (level > 0) this.load(key).then(s => s && this.accent(s.gain.gain, to, dur + 1));
   },
 
