@@ -30,19 +30,12 @@ const TRIM = {
   gtr: .88, winds: .82, vox: 1, other: .75
 };
 
-/* desktop prefetch: all stems download AND decode at page load (decoding runs
-   in an offline context, so it needs no user gesture), so pressing a letter
-   starts the composition immediately — no network, no decode wait */
+/* desktop prefetch: all stems start DOWNLOADING at page load (compressed —
+   ~60 MB, no heavy decode); decoding happens on demand after the first gesture,
+   three files at a time, so the renderer never chokes and the page stays alive */
 const PRE = {};
-if (!LIGHT) {
-  const OffAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const off = new OffAC(2, 44100, 44100);
-  for (const k in STEM_FILES)
-    PRE[k] = fetch(STEM_FILES[k])
-      .then(r => r.arrayBuffer())
-      .then(b => off.decodeAudioData(b))
-      .catch(() => { delete PRE[k]; });
-}
+if (!LIGHT) for (const k in STEM_FILES)
+  PRE[k] = fetch(STEM_FILES[k]).then(r => r.arrayBuffer()).catch(() => { delete PRE[k]; });
 
 window.Synth = {
   ctx: null, master: null, filter: null, delayMix: null,
@@ -90,7 +83,14 @@ window.Synth = {
          inside THIS first gesture — later plays are then allowed, music answers
          any press, and nothing big ever gets decoded */
       if (LIGHT) Object.keys(STEM_FILES).forEach(k => this._element(k));
-      else Object.keys(STEM_FILES).forEach(k => this.load(k));   // desktop: files are already prefetched, decodes run in parallel
+      else {
+        /* desktop: decode everything, three files at a time — fast, but never
+           a CPU/memory storm that could choke the renderer */
+        const ks = Object.keys(STEM_FILES);
+        let i = 0;
+        const next = () => { if (i < ks.length) this.load(ks[i++]).finally(next); };
+        next(); next(); next();
+      }
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
@@ -172,9 +172,9 @@ window.Synth = {
     if (this.stems[key]) return this.stems[key];
     if (this.loading[key]) return this.loading[key];
     const ctx = this.ctx;
-    /* PRE holds already-DECODED buffers (offline context); the fallback path
-       fetches and decodes on the fly */
-    this.loading[key] = (PRE[key] || fetch(STEM_FILES[key]).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)))
+    /* PRE holds the compressed bytes (downloaded at page load); decode on demand */
+    this.loading[key] = (PRE[key] || fetch(STEM_FILES[key]).then(r => r.arrayBuffer()))
+      .then(b => ctx.decodeAudioData(b))
       .then(buf => {
         const src = ctx.createBufferSource();
         src.buffer = buf;

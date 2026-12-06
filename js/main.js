@@ -706,6 +706,12 @@ function fullMode(v) {
   axisLine.style.stroke = LATCOL[v][0];     // the red line smoothly takes the song's colour
   fx.auto = false; applyFx(); updateMark(9); // the self-playing entity stops: the chosen song plays fully
   Synth.restart(v);                          // the chosen composition plays from the very beginning
+  /* instant answer: the chosen song breathes in quietly right away — each
+     channel then speaks up in full as its ball lands */
+  STEMKEY.forEach(key => {
+    if (key === 'piano' && v === 'i') return;
+    Synth.voice(v + '-' + key, .32, 1.4);
+  });
   fullAnim = { t0: performance.now(), dur: 1, v, mode: 'pour' };
   spawnBalls(v);
   fullAnim.dur = Math.max(...balls.map(B => B.delay + B.dur));
