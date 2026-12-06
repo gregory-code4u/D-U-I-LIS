@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>D-U&amp;I-LIS — synth</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/style.css?v=20261207">
+</head>
+<body>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="synth">
+  <g id="scene">
+    <g id="dim">
+      <g id="labels"></g>
+      <g id="rings"></g>
+    </g>
+    <g id="axis"><line x1="0" y1="-2600" x2="0" y2="2600"/></g>
+    <g id="spiral"></g>
+    <g id="outer"></g>
+    <g id="cross"><line x1="-2400" y1="0" x2="2400" y2="0"/></g>
+    <g id="moth" role="button" tabindex="0">
+      <circle r="34" fill="transparent"/>
+      <image id="mothD" href="assets/moth-dark.png" x="-40" y="-40" width="80" height="80"/>
+      <image id="mothL" href="assets/moth-light.png" x="-40" y="-40" width="80" height="80"/>
+    </g>
+    <circle id="cdot" r="4.5"/>
+  </g>
+</svg>
+
+<div id="vign"></div>
+
+<div class="bar top">
+  <div class="row">
+    <span class="c">©2026</span>
+    <span class="mn">D-U&amp;I-LIS</span><span class="logo"><img class="lgu" src="assets/logo-u.png" alt="u"><span class="amp">&amp;</span><img class="lgi" src="assets/logo-i.png" alt="i"></span>
+    <span class="tag">экспериментальный синтезатор на стемах кендрика ламар «u» и «i».</span>
+  </div>
+  <div class="info" id="info" role="button" tabindex="0">инфо</div>
+</div>
+
+<section id="meta" class="meta">
+  <b id="mName"></b>
+  <div class="r"><i>артист</i><span id="mCity"></span></div>
+  <div class="r"><i>вариации</i><span id="mAddr"></span></div>
+  <div class="r gap"><i>режим</i><span id="mBuilt"></span></div>
+</section>
+
+<section id="desc"></section>
+
+<div id="hint"></div>
+
+<div id="letters">
+  <div class="letbox" id="boxU"><img id="letU" src="assets/let-u.png" alt="u" role="button" tabindex="0"></div>
+  <div class="letbox" id="boxI"><img id="letI" src="assets/let-i.png" alt="i" role="button" tabindex="0"></div>
+</div>
+
+<script src="js/synth.js?v=20261207"></script>
+<script src="js/main.js?v=20261207"></script>
+</body>
+</html>
