@@ -91,13 +91,12 @@ body.loaded #letters{opacity:1;transition-delay:1.9s}
 [data-theme=dark] #letU,[data-theme=dark] #letI{filter:invert(1)}
 #letU:hover,#letI:hover{transform:scale(1.07)}
 /* pause: «&» sits exactly on the shared edge of the letter squares — no frame
-   of its own, floating on top. the fill is the opposite of the letters'
-   (white when they are black, black when they are white) with a hairline
-   stroke in the letters' own colour, so the sign never drowns in the background */
+   of its own, floating on top. while the site plays it is just a hairline
+   outline in the same thin grey as the background lines; while paused
+   the sign fills white */
 #boxU{position:relative}
-#amp{position:absolute;left:50%;bottom:0;transform:translate(-50%,50%);z-index:4;cursor:pointer;pointer-events:auto;font:400 calc(var(--lu) * .85)/1 var(--font);color:#ffffff;-webkit-text-stroke:1.5px #141414;transition:opacity .3s ease,color .5s ease}
-[data-theme=dark] #amp{color:#0a0a0a;-webkit-text-stroke:1.5px #e8e8e8}
-body.paused #amp{opacity:.35}
+#amp{position:absolute;left:50%;bottom:0;transform:translate(-50%,50%);z-index:4;cursor:pointer;pointer-events:auto;font:400 calc(var(--lu) * .85)/1 var(--font);color:transparent;-webkit-text-stroke:1px var(--dim);transition:color .4s ease}
+body.paused #amp{color:#ffffff}
 @media (max-width:768px){#amp{left:auto;bottom:auto;right:0;top:50%;transform:translate(50%,-50%)}}
 /* pour circle: the fragment's fill expands from the dot outward */
 .pourc{pointer-events:none}
