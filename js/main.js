@@ -725,6 +725,47 @@ const bindLetter = (id, v) => {
   im.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fullMode(v); } });
 };
 bindLetter('letU', 'u'); bindLetter('letI', 'i');
+
+/* ---------- pause: the «&» between the letters freezes the whole site ----------
+   audio suspends sample-accurately (buffer path) and every playing streaming
+   element pauses (phone path); all animations, the autopilot, the drifting
+   rings and any in-flight pours freeze; the next press resumes exactly where
+   everything stopped — in-flight timers are shifted by the paused time */
+let paused = false, pauseStart = 0;
+function togglePause() {
+  paused = !paused;
+  markInput();
+  vib(10);
+  document.body.classList.toggle('paused', paused);
+  if (paused) {
+    pauseStart = performance.now();
+    if (Synth.ctx) Synth.ctx.suspend();
+    for (const k in Synth.stems) {
+      const s = Synth.stems[k];
+      if (s.el && !s.el.paused) { s._wasPlaying = true; s.el.pause(); }
+    }
+  } else {
+    const d = performance.now() - pauseStart;
+    if (Synth.ctx) Synth.ctx.resume();
+    for (const k in Synth.stems) {
+      const s = Synth.stems[k];
+      if (s.el && s._wasPlaying) { s._wasPlaying = false; if (s.gain.gain.value > .01) s.el.play().catch(() => {}); }
+    }
+    /* shift every absolute-time animation so nothing jumps after the freeze */
+    if (autoStart >= 0) autoStart += d;
+    if (fullAnim) fullAnim.t0 += d;
+    if (dotAnim) dotAnim.t0 += d;
+    if (rink) rink.t0 += d;
+    refillAt += d; lastIn += d; lastInput += d; randAt += d;
+    for (let k = 0; k < 3; k++) if (KICK[k]) KICK[k] += d;
+    gelSegs.forEach(s => { s.next += d; });
+  }
+}
+{
+  const amp = $('#amp');
+  amp.addEventListener('click', e => { e.stopPropagation(); togglePause(); });
+  amp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePause(); } });
+}
 /* manual interaction resets the composition tint back to the red default */
 function clearTone() {
   if (!fullTone) return;
@@ -877,7 +918,7 @@ addEventListener('touchstart', e => {
   markInput();
   moved = false;
   if (e.touches.length === 2) { ty = null; pd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
-  else ty = e.target.closest('.sec,.cell,#moth') ? null : e.touches[0].clientY;
+  else ty = e.target.closest('.sec,.cell,#moth,#letters') ? null : e.touches[0].clientY;
 }, { passive: true });
 addEventListener('touchmove', e => {
   moved = true;
@@ -889,7 +930,7 @@ addEventListener('touchmove', e => {
   if (ty !== null) { scrub(clamp(ty - y, -40, 40) * .0045); ty = y; }
 }, { passive: true });
 addEventListener('touchend', e => {
-  if (!moved && !e.target.closest('.sec,.cell,#moth,#info')) {
+  if (!moved && !e.target.closest('.sec,.cell,#moth,#info,#letters')) {
     const n = performance.now();
     if (n - lastTap < 300) userZ = userZ > zMin() * 1.15 ? zMin() : 1.8;
     lastTap = n;
@@ -943,6 +984,7 @@ let lastInput = performance.now(), drift = 0;
 function markInput() { lastInput = performance.now(); }
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (paused) return;   // frozen by the «&» pause — resume continues exactly from here
   /* segments: snap to a cell; running past the ends steps to the next /
      previous spiral line (centre → edges → back), keeping the motion continuous */
   if (li >= 0) {
