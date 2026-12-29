@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "Bash",
+      "PowerShell",
+      "Monitor",
+      "mcp__*"
+    ]
+  }
+}

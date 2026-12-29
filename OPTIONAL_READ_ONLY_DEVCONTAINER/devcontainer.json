@@ -1,0 +1,30 @@
+{
+  "name": "CODE GUARD PRO v11 — READ ONLY REVIEW",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "workspaceFolder": "/workspaces/protected-project",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/protected-project,type=bind,readonly",
+  "remoteUser": "vscode",
+  "runArgs": [
+    "--network=none",
+    "--cap-drop=ALL",
+    "--security-opt=no-new-privileges",
+    "--read-only"
+  ],
+  "mounts": [
+    "type=tmpfs,target=/tmp,tmpfs-size=67108864",
+    "type=tmpfs,target=/home/vscode,tmpfs-size=134217728",
+    "type=tmpfs,target=/var/tmp,tmpfs-size=16777216"
+  ],
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "files.readonlyInclude": [
+          "**/*"
+        ],
+        "files.autoSave": "off",
+        "editor.formatOnSave": false,
+        "editor.codeActionsOnSave": {}
+      }
+    }
+  }
+}
