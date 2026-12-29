@@ -1,0 +1,3 @@
+CODE GUARD PRO v11.1 — corrected package metadata
+Scope: AI-agent guidance + GitHub PR change guard + optional GitHub ruleset templates.
+Not included: browser runtime integrity enforcement or anti-copy protection.
